@@ -1,0 +1,123 @@
+
+import { NextRequest, NextResponse } from "next/server";
+import { timingSafeEqual } from "node:crypto";
+import { executeScheduledRun } from "@/lib/scheduler/execute-run";
+
+export const runtime = "nodejs";
+
+function validToken(provided: string): boolean {
+  const expected = process.env.SCHEDULER_MANUAL_TOKEN;
+
+  if (
+    !expected ||
+    expected.length !== 64 ||
+    !/^[a-f0-9]{64}$/i.test(expected) ||
+    !/^[a-f0-9]{64}$/i.test(provided)
+  ) {
+    return false;
+  }
+
+  const a = Buffer.from(provided, "hex");
+  const b = Buffer.from(expected, "hex");
+
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+export async function POST(req: NextRequest) {
+  if (
+    process.env.NODE_ENV !== "development" ||
+    req.headers.get("host") !== "127.0.0.1:3002" ||
+    process.env.PUBLISHING_ENABLED !== "false"
+  ) {
+    return NextResponse.json(
+      { error: "Local development only; publishing must be disabled" },
+      { status: 403 }
+    );
+  }
+
+  const origin = req.headers.get("origin");
+
+  if (origin && origin !== "http://127.0.0.1:3002") {
+    return NextResponse.json(
+      { error: "Invalid request origin" },
+      { status: 403 }
+    );
+  }
+
+  const token = req.headers.get("x-scheduler-token") ?? "";
+
+  if (!validToken(token)) {
+    return NextResponse.json(
+      { error: "Unauthorized" },
+      { status: 401 }
+    );
+  }
+
+  // Check this before reading the scenario or contacting AI.
+  if (process.env.SCHEDULER_EXECUTION_ENABLED !== "true") {
+    return NextResponse.json(
+      { error: "Scheduler execution is disabled" },
+      { status: 403 }
+    );
+  }
+
+  let body: unknown;
+
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json(
+      { error: "Invalid JSON" },
+      { status: 400 }
+    );
+  }
+
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json(
+      { error: "Invalid request body" },
+      { status: 400 }
+    );
+  }
+
+  const payload = body as Record<string, unknown>;
+
+  if (payload.confirm !== "RUN_AUTHORIZED_LOCAL_SCHEDULER") {
+    return NextResponse.json(
+      { error: "Explicit confirmation required" },
+      { status: 403 }
+    );
+  }
+
+  if (
+    typeof payload.runKey !== "string" ||
+    !/^[a-zA-Z0-9_-]{8,120}$/.test(payload.runKey) ||
+    typeof payload.scenario !== "string" ||
+    !payload.scenario.trim() ||
+    payload.scenario.length > 1200
+  ) {
+    return NextResponse.json(
+      { error: "Invalid run key or scenario" },
+      { status: 400 }
+    );
+  }
+
+  try {
+    const result = await executeScheduledRun(
+      payload.runKey,
+      "manual-content-workflow",
+      new Date(),
+      payload.scenario
+    );
+
+    return NextResponse.json({
+      ...result,
+      automaticPublishing: false,
+      requiresOwnerApproval: true,
+    });
+  } catch {
+    return NextResponse.json(
+      { error: "Scheduler execution failed" },
+      { status: 500 }
+    );
+  }
+}

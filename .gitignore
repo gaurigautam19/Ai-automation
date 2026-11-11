@@ -1,0 +1,44 @@
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Dependencies
+node_modules/
+
+# Next.js build files
+.next/
+out/
+dist/
+build/
+*.tsbuildinfo
+
+# Database backups and exports
+database-backups/
+*.backup
+*.dump
+*.sql.gz
+*.sqlite
+*.sqlite3
+
+# Temporary backup files
+*.bak
+
+# Logs and temporary files
+*.log
+coverage/
+.DS_Store
+Thumbs.db
+
+# Local secret files
+secrets/
+credentials/
+src/app/api/multi-agent/route.backup.txt
+
+read-utf8-post-response.ps1
+read-utf8-response.ps1
+src/app/api/multi-agent/route.backup.txt
