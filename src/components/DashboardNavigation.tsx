@@ -26,7 +26,7 @@ export default function DashboardNavigation({ activeTab, onTabChange, pendingCou
   ];
 
   return (
-    <nav className="border-t border-zinc-200 bg-white/50 backdrop-blur-sm overflow-x-auto">
+    <nav aria-label="Dashboard navigation" className="border-t border-zinc-200 bg-white/50 backdrop-blur-sm overflow-x-auto">
       <div className="max-w-[1400px] mx-auto px-4 md:px-6 flex gap-1 py-1.5 min-w-max">
         {tabs.map((t) => {
           const Icon = t.icon;
@@ -34,8 +34,10 @@ export default function DashboardNavigation({ activeTab, onTabChange, pendingCou
           return (
             <button
               key={t.id}
+              type="button"
+              aria-current={isActive ? "page" : undefined}
               onClick={() => onTabChange(t.id)}
-              className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+              className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600 ${
                 isActive
                   ? "bg-zinc-900 text-white shadow-sm"
                   : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
