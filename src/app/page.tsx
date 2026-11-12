@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import MultiAgentPanel from "@/components/MultiAgentPanel";
+import DashboardNavigation from "@/components/DashboardNavigation";
 import { DEPARTMENTS, INTERRUPTS, FILES, TREE } from "@/lib/data";
 import { Shield, Zap, Brain, Database, Users, BarChart3, FileText, Check, X, Copy, Play, RefreshCw, AlertTriangle, Clock, DollarSign, Sparkles, ArrowRight, Terminal, FolderOpen, Eye, Lock, Activity } from "lucide-react";
 
@@ -166,11 +167,11 @@ const [savingEdit, setSavingEdit] = useState(false);
 
           </div>
         </div>
-        <nav className="max-w-[1400px] mx-auto px-4 md:px-6 flex gap-1 overflow-x-auto pb-2">
-          {[["board","The Board"],["queue","Approval Queue"],["interrupts","Interrupts (8)"],["departments","Departments (8)"],["orchestrator","Orchestrator Loop"],["multi-agent","Multi-Agent Workflow"],["files","Claude Code Project"],["logs","Logs & Results"]].map(([id,label]) => (
-            <button key={id} onClick={() => setTab(id)} className={`whitespace-nowrap text-xs font-bold px-3 py-2 rounded-full border ${tab===id ? "bg-zinc-900 text-white border-zinc-900" : "bg-white border-zinc-200 hover:bg-zinc-50"}`}>{label}{id==="queue" && pending>0 ? ` (${pending})` : ""}</button>
-          ))}
-        </nav>
+<DashboardNavigation
+  activeTab={tab}
+  onTabChange={setTab}
+  pendingCount={pending}
+/>
       </header>
 
       {toast && <div className="fixed bottom-4 right-4 z-50 bg-zinc-900 text-white text-xs font-bold px-4 py-3 rounded-xl shadow-xl">{toast}</div>}
