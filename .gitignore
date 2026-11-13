@@ -42,3 +42,5 @@ src/app/api/multi-agent/route.backup.txt
 read-utf8-post-response.ps1
 read-utf8-response.ps1
 src/app/api/multi-agent/route.backup.txt
+
+test-db-connection.cjs

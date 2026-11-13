@@ -1,11 +1,6 @@
-
-import { claimScheduledRun } from "./claim-run";
-import { failScheduledRun } from "./finish-run";
+﻿import { claimScheduledRun } from "./claim-run";
 import { saveScheduledRunDrafts } from "./save-run-drafts";
-import {
-  AgentWorkflowError,
-  runThreeAgents,
-} from "@/lib/run-three-agents";
+import { runEightAgents, EightAgentWorkflowError } from "@/lib/run-eight-agents";
 
 export type ExecuteScheduledRunResult = {
   success: boolean;
@@ -14,6 +9,7 @@ export type ExecuteScheduledRunResult = {
   completedDepartments: number;
   savedDraftCount: number;
   status: "Completed" | "Failed" | "AlreadyExists";
+  errorDetails?: string;
 };
 
 export async function executeScheduledRun(
@@ -22,8 +18,6 @@ export async function executeScheduledRun(
   scheduledFor: Date,
   scenario: string
 ): Promise<ExecuteScheduledRunResult> {
-  // Fail closed until a separate authorized trigger
-  // is implemented and explicitly enabled.
   if (
     process.env.NODE_ENV !== "development" ||
     process.env.PUBLISHING_ENABLED !== "false" ||
@@ -32,19 +26,11 @@ export async function executeScheduledRun(
     throw new Error("Scheduler execution is disabled");
   }
 
-  if (
-    typeof scenario !== "string" ||
-    !scenario.trim() ||
-    scenario.length > 1200
-  ) {
+  if (typeof scenario !== "string" || !scenario.trim() || scenario.length > 1200) {
     throw new Error("Invalid scheduler scenario");
   }
 
-  const claim = await claimScheduledRun(
-    runKey,
-    jobName,
-    scheduledFor
-  );
+  const claim = await claimScheduledRun(runKey, jobName, scheduledFor);
 
   if (!claim.claimed || claim.runId === null) {
     return {
@@ -58,51 +44,31 @@ export async function executeScheduledRun(
   }
 
   const runId = claim.runId;
-  let completedDepartments = 0;
 
   try {
-    const results = await runThreeAgents(scenario);
-    completedDepartments = results.length;
-
-    const saved = await saveScheduledRunDrafts(
-      runId,
-      results
-    );
+    const agentResults = await runEightAgents(scenario);
+    const savedDrafts = await saveScheduledRunDrafts(runId, agentResults);
 
     return {
       success: true,
       claimed: true,
       runId,
-      completedDepartments,
-      savedDraftCount: saved.length,
+      completedDepartments: agentResults.length,
+      savedDraftCount: savedDrafts.length,
       status: "Completed",
     };
-  } catch (error) {
-    if (error instanceof AgentWorkflowError) {
-      completedDepartments = error.results.length;
-    }
 
-    // A fixed message avoids saving provider responses,
-    // request details or credentials in the run record.
-    const markedFailed = await failScheduledRun(
-      runId,
-      "Scheduled workflow failed; manual investigation required",
-      completedDepartments
-    );
-
-    if (!markedFailed) {
-      throw new Error(
-        "Unable to record scheduler failure; inspect run manually"
-      );
-    }
+  } catch (error: any) {
+    console.error(`[EXECUTE SCHEDULED RUN FAILED] RunId ${runId}:`, error?.message || error);
 
     return {
       success: false,
       claimed: true,
       runId,
-      completedDepartments,
+      completedDepartments: error instanceof EightAgentWorkflowError ? error.results.length : 0,
       savedDraftCount: 0,
       status: "Failed",
+      errorDetails: error?.message || String(error),
     };
   }
 }

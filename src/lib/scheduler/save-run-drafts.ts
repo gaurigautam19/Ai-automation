@@ -1,106 +1,49 @@
-
-import { db } from "@/db";
-import { drafts, logs, scheduledRuns } from "@/db/schema";
+﻿import { db } from "@/db";
+import { drafts, scheduledRuns } from "@/db/schema";
 import { eq } from "drizzle-orm";
-import type { AgentResult } from "@/lib/run-three-agents";
-
-const EXPECTED_DEPARTMENTS = [
-  "Market Radar",
-  "Content Engine",
-  "Creative Studio",
-];
+import type { EightAgentResult } from "@/lib/run-eight-agents";
 
 export async function saveScheduledRunDrafts(
   runId: number,
-  results: AgentResult[]
+  results: EightAgentResult[]
 ) {
   if (!Number.isSafeInteger(runId) || runId <= 0) {
     throw new Error("Invalid run ID");
   }
 
-  if (
-    results.length !== 3 ||
-    results.some(
-      (result, index) =>
-        result.department !== EXPECTED_DEPARTMENTS[index] ||
-        typeof result.title !== "string" ||
-        !result.title.trim() ||
-        result.title.length > 300 ||
-        typeof result.hook !== "string" ||
-        !result.hook.trim() ||
-        result.hook.length > 2000 ||
-        typeof result.content !== "string" ||
-        !result.content.trim() ||
-        result.content.length > 20000 ||
-        typeof result.riskNotes !== "string" ||
-        result.riskNotes.length > 5000
-    )
-  ) {
-    throw new Error("Invalid or incomplete agent results");
+  if (!Array.isArray(results) || results.length === 0) {
+    throw new Error("No agent results provided");
   }
 
-  return db.transaction(async (tx) => {
-    const [run] = await tx
-      .select()
-      .from(scheduledRuns)
-      .where(eq(scheduledRuns.id, runId))
-      .for("update");
+  const insertedDrafts = [];
 
-    if (!run || run.status !== "Running") {
-      throw new Error("Run is not active");
+  for (let i = 0; i < results.length; i++) {
+    const res = results[i];
+    if (!res || !res.department) continue;
+
+    const slug = `scheduled-${runId}-${i + 1}.md`;
+
+    const [draft] = await db.insert(drafts).values({
+      runId,
+      slug,
+      title: res.title || `${res.department} Draft`,
+      hook: res.hook || "",
+      content: res.content || "",
+      department: res.department,
+      channel: "Instagram",
+      status: "Pending",
+      riskNotes: res.riskNotes || null,
+      createdAt: new Date(),
+    }).returning();
+
+    if (draft) {
+      insertedDrafts.push(draft);
     }
+  }
 
-    const created = [];
+  await db.update(scheduledRuns)
+    .set({ status: "Completed", completedAt: new Date() })
+    .where(eq(scheduledRuns.id, runId));
 
-    for (let index = 0; index < results.length; index++) {
-      const result = results[index];
-
-      const slug = `scheduled-${runId}-${index + 1}.md`;
-
-      const content = result.riskNotes
-        ? `${result.content}\n\nUNVERIFIED REVIEW NOTES:\n${result.riskNotes}`
-        : result.content;
-
-      const [draft] = await tx
-        .insert(drafts)
-        .values({
-          slug,
-          title: result.title,
-          department: result.department,
-          channel: "Instagram",
-          content,
-          hook: result.hook,
-          status: "Pending",
-        })
-        .returning();
-
-      await tx.insert(logs).values({
-        type: "draft_created",
-        message: `Scheduled run ${runId} created Pending draft ${draft.id}`,
-      });
-
-      created.push({
-        id: draft.id,
-        department: draft.department,
-        status: draft.status,
-      });
-    }
-
-    const [completed] = await tx
-      .update(scheduledRuns)
-      .set({
-        status: "Completed",
-        completedDepartments: 3,
-        finishedAt: new Date(),
-        error: null,
-      })
-      .where(eq(scheduledRuns.id, runId))
-      .returning({ id: scheduledRuns.id });
-
-    if (!completed) {
-      throw new Error("Unable to complete scheduled run");
-    }
-
-    return created;
-  });
+  return insertedDrafts;
 }
