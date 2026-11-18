@@ -1,16 +1,24 @@
+
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Arena Next.js PostgreSQL Starter",
-  description: "Starter template with Next.js, Drizzle, and PostgreSQL.",
+  title: "AI Social Agent | Dashboard",
+  description:
+    "AI-powered marketing automation dashboard with human approval workflows.",
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default function RootLayout({
+  children,
+}: {
+  children: ReactNode;
+}) {
   return (
     <html lang="en">
-      <body className="bg-slate-100 text-slate-900 antialiased">{children}</body>
+      <body className="bg-[#fafaf9] text-zinc-900 antialiased">
+        {children}
+      </body>
     </html>
   );
 }

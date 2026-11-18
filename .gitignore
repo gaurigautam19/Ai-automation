@@ -43,4 +43,8 @@ read-utf8-post-response.ps1
 read-utf8-response.ps1
 src/app/api/multi-agent/route.backup.txt
 
+<<<<<<< HEAD
 test-db-connection.cjs
+=======
+*.bak2
+>>>>>>> origin/dashboard-ui
