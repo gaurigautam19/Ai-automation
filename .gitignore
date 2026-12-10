@@ -50,3 +50,41 @@ test-db-connection.cjs
 >>>>>>> origin/dashboard-ui
 .local-media/
 generated-media/
+
+# Environment and credentials
+.env
+.env.*
+!.env.example
+.local-media/
+secrets/
+credentials/
+
+# Dependencies and cache
+node_modules/
+.venv/
+.venv-creative/
+.next/
+__pycache__/
+*.tsbuildinfo
+next-env.d.ts
+
+# Local authentication backups
+auth-backup*/
+auth-local-backup*/
+*.before-*
+*.bak
+*.backup
+
+# Local reports and previews
+/*.txt
+/*-preview.jpg
+/reference-inventory.json
+
+# Local testing scripts
+/test-*.mjs
+/reset-owner-password.cjs
+/apply-draft-images.cjs
+
+# Logs
+*.log
+
