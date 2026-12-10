@@ -26,10 +26,16 @@ function validToken(provided: string): boolean {
 }
 
 export async function POST(req: NextRequest) {
+ 
+  const host = req.headers.get("host") || "";
+
+  const allowedHost =
+    /^(127\.0\.0\.1|localhost):(?:3000|3001|3002|3003)$/.test(host);
+
   if (
     process.env.NODE_ENV !== "development" ||
-    req.headers.get("host") !== "127.0.0.1:3002" ||
-    process.env.PUBLISHING_ENABLED !== "false"
+    process.env.PUBLISHING_ENABLED !== "false" ||
+    !allowedHost
   ) {
     return NextResponse.json(
       { error: "Local development only; publishing must be disabled" },
@@ -37,9 +43,10 @@ export async function POST(req: NextRequest) {
     );
   }
 
+
   const origin = req.headers.get("origin");
 
-  if (origin && origin !== "http://127.0.0.1:3002") {
+  if (origin !== `http://${host}`) {
     return NextResponse.json(
       { error: "Invalid request origin" },
       { status: 403 }
@@ -122,19 +129,14 @@ export async function POST(req: NextRequest) {
   activeRuns.set(runKey, now);
 
   try {
-    const TIMEOUT_MS = 60000;
-    const timeoutPromise = new Promise((_, reject) =>
-      setTimeout(() => reject(new Error("Scheduler execution timed out after 60s")), TIMEOUT_MS)
-    );
-
-    const executionPromise = executeScheduledRun(
+    
+    const result = await executeScheduledRun(
       runKey,
       "manual-content-workflow",
       new Date(),
       payload.scenario
     );
 
-    const result = await Promise.race([executionPromise, timeoutPromise]);
 
     isSchedulerBusy = false;
     activeRuns.delete(runKey);

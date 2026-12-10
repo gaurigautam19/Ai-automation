@@ -1,3 +1,4 @@
+﻿import { verifyOwnerSession } from "@/lib/owner-session";
 
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
@@ -10,25 +11,55 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  if (!(await verifyOwnerSession())) {
+    return NextResponse.json(
+      { error: "Unauthorized" },
+      { status: 401 }
+    );
+  }
   // Development-only protection
+
+  // Development-only protection.
+  // Permit the locally configured development ports, but
+  // reject remote hosts and cross-origin browser requests.
+  const host = req.headers.get("host") || "";
+  const allowedHost =
+    /^(127\.0\.0\.1|localhost):(?:3000|3001|3002|3003)$/.test(host);
+
   if (
     process.env.NODE_ENV !== "development" ||
-    req.headers.get("host") !== "127.0.0.1:3002" ||
-    process.env.PUBLISHING_ENABLED !== "false"
+    process.env.PUBLISHING_ENABLED !== "false" ||
+    !allowedHost
   ) {
     return NextResponse.json(
-      { error: "Local development only; publishing must be disabled" },
+      {
+        error:
+          "Local development only; publishing must be disabled",
+      },
       { status: 403 }
     );
   }
 
   const origin = req.headers.get("origin");
 
-  if (origin && origin !== "http://127.0.0.1:3002") {
-    return NextResponse.json(
-      { error: "Invalid request origin" },
-      { status: 403 }
-    );
+  if (origin) {
+    let validOrigin = false;
+
+    try {
+      const parsed = new URL(origin);
+      validOrigin =
+        parsed.protocol === "http:" &&
+        parsed.host === host;
+    } catch {
+      validOrigin = false;
+    }
+
+    if (!validOrigin) {
+      return NextResponse.json(
+        { error: "Invalid request origin" },
+        { status: 403 }
+      );
+    }
   }
 
   const { id } = await params;
@@ -131,3 +162,4 @@ export async function POST(
     );
   }
 }
+

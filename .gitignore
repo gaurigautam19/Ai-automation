@@ -48,3 +48,5 @@ test-db-connection.cjs
 =======
 *.bak2
 >>>>>>> origin/dashboard-ui
+.local-media/
+generated-media/

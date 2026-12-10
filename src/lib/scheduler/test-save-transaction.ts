@@ -1,53 +1,58 @@
 
 import { saveScheduledRunDrafts } from "./save-run-drafts";
 import { pool } from "../../db";
-import type { AgentResult } from "../run-three-agents";
+import {
+  EIGHT_DEPARTMENTS,
+  type EightAgentResult,
+} from "../run-eight-agents";
 
-const results: AgentResult[] = [
-  {
-    department: "Market Radar",
-    title: "Test Market Analysis",
-    hook: "Test market opportunity",
-    content: "Simulated market analysis for transaction testing.",
+const results: EightAgentResult[] = EIGHT_DEPARTMENTS.map(
+  (department) => ({
+    department,
+    title: `Test ${department}`,
+    hook: `Test hook for ${department}`,
+    content: `Simulated content for ${department}.`,
     riskNotes: "Test content only.",
     model: "test-model",
-  },
-  {
-    department: "Content Engine",
-    title: "Test Educational Post",
-    hook: "Test educational hook",
-    content: "Simulated social media post for transaction testing.",
-    riskNotes: "Test content only.",
-    model: "test-model",
-  },
-  {
-    department: "Creative Studio",
-    title: "Test Video Storyboard",
-    hook: "Test creative hook",
-    content: "Simulated 15-second storyboard for transaction testing.",
-    riskNotes: "Test content only.",
-    model: "test-model",
-  },
-];
+    seoScore: 75,
+    complianceFlags: [],
+    requiresOwnerApproval: true,
+  })
+);
 
 async function main() {
   try {
     console.log("TEST: Reject nonexistent scheduled run");
 
-    // No database run should have this ID.
-    await saveScheduledRunDrafts(2147483647, results);
+    let rejected = false;
 
-    throw new Error("TEST FAILED: Invalid run accepted");
-  } catch (error) {
-    if (
-      error instanceof Error &&
-      error.message === "Run is not active"
-    ) {
-      console.log("PASS: Invalid run rejected");
-      console.log("ALL TRANSACTION GUARD TESTS PASSED");
-    } else {
-      throw error;
+    try {
+      await saveScheduledRunDrafts(
+        2147483647,
+        "00000000-0000-4000-8000-000000000001",
+        results
+      );
+    } catch (error) {
+      rejected = true;
+
+      if (
+        !(error instanceof Error) ||
+        ![
+          "Scheduled run ownership is invalid or expired",
+          "Scheduled run is not active",
+        ].includes(error.message)
+      ) {
+        throw error;
+      }
     }
+
+    if (!rejected) {
+      throw new Error("Invalid run was accepted");
+    }
+
+    console.log("PASS: Nonexistent run rejected");
+    console.log("ALL TRANSACTION GUARD TESTS PASSED");
+
   } finally {
     await pool.end();
   }

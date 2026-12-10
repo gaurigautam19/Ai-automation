@@ -1,0 +1,41 @@
+/* V13A.2: owner dashboard fields only; no typography changes. */
+.owner-dashboard-v13a1 { background-color: #ffffff !important; }
+.owner-dashboard-v13a1 .owner-field,
+.owner-dashboard-v13a1 .owner-action,
+.owner-dashboard-v13a1 .owner-control,
+.owner-dashboard-v13a1 [data-owner-navigation] button {
+  background-color: #fbcfe8 !important;
+  border-color: #ec4899 !important;
+  color: #27272a !important;
+  transition: background-color .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+.owner-dashboard-v13a1 .owner-action:hover,
+.owner-dashboard-v13a1 .owner-control:not(:disabled):hover,
+.owner-dashboard-v13a1 [data-owner-navigation] button:not(:disabled):hover {
+  background-color: #f9a8d4 !important;
+  border-color: #db2777 !important;
+  box-shadow: 0 3px 12px rgba(219,39,119,.14);
+}
+.owner-dashboard-v13a1 [data-owner-navigation] button[aria-current="page"] {
+  background-color: #db2777 !important;
+  border-color: #be185d !important;
+  color: #ffffff !important;
+}
+.owner-dashboard-v13a1 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]):not([type="color"]):not([type="button"]):not([type="submit"]),
+.owner-dashboard-v13a1 select,
+.owner-dashboard-v13a1 textarea {
+  background-color: #fbcfe8 !important;
+  border-color: #ec4899 !important;
+  color: #27272a !important;
+}
+.owner-dashboard-v13a1 input[type="checkbox"],
+.owner-dashboard-v13a1 input[type="radio"] { accent-color: #db2777; }
+.owner-dashboard-v13a1 :is(button,input,select,textarea,summary,a):focus-visible {
+  outline: 2px solid #db2777 !important;
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .owner-dashboard-v13a1 .owner-action,
+  .owner-dashboard-v13a1 .owner-control,
+  .owner-dashboard-v13a1 [data-owner-navigation] button { transition: none !important; }
+}

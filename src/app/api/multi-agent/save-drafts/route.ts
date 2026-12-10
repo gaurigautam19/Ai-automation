@@ -1,7 +1,8 @@
-import { NextRequest, NextResponse } from "next/server";
+﻿import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { drafts, logs } from "@/db/schema";
 import { randomUUID } from "node:crypto";
+import { verifyOwnerSession } from "@/lib/owner-session";
 
 export const runtime = "nodejs";
 
@@ -12,9 +13,15 @@ const allowedDepartments = [
 ];
 
 export async function POST(req: NextRequest) {
+  if (!(await verifyOwnerSession())) {
+    return NextResponse.json(
+      { error: "Unauthorized" },
+      { status: 401 }
+    );
+  }
+
   if (
     process.env.NODE_ENV !== "development" ||
-    req.headers.get("host") !== "127.0.0.1:3002" ||
     process.env.PUBLISHING_ENABLED !== "false"
   ) {
     return NextResponse.json(
@@ -23,8 +30,17 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const host = req.headers.get("host") || "";
   const origin = req.headers.get("origin");
-  if (origin && origin !== "http://127.0.0.1:3002") {
+
+  if (!/^(localhost|127\.0\.0\.1):\d+$/.test(host)) {
+    return NextResponse.json(
+      { error: "Invalid local host" },
+      { status: 403 }
+    );
+  }
+
+  if (origin !== `http://${host}`) {
     return NextResponse.json(
       { error: "Invalid request origin" },
       { status: 403 }
@@ -170,3 +186,4 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+

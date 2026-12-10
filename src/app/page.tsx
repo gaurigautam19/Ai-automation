@@ -1,10 +1,17 @@
 "use client";
+import "./owner-pink-theme.css";
 
 import { useEffect, useState, useCallback } from "react";
+import CaptionPreview from "@/components/CaptionPreview";
 import MultiAgentPanel from "@/components/MultiAgentPanel";
-import DashboardNavigation from "@/components/DashboardNavigation";
+import PinterestResearchPanel from "@/components/PinterestResearchPanel";
+// OWNER_DASHBOARD_V13A
+// OWNER_DASHBOARD_V13A1
+
+import ImageStudio from "@/components/ImageStudio";
+import DraftMediaPreview from "@/components/DraftMediaPreview";
 import { DEPARTMENTS, INTERRUPTS, FILES, TREE } from "@/lib/data";
-import { Shield, Zap, Brain, Database, Users, BarChart3, FileText, Check, X, Copy, Play, RefreshCw, AlertTriangle, Clock, DollarSign, Sparkles, ArrowRight, Terminal, FolderOpen, Eye, Lock, Activity } from "lucide-react";
+import { Shield, Zap, Brain, Database, Users, BarChart3, FileText, Check, X, Copy, Play, RefreshCw, AlertTriangle, Clock, DollarSign, Sparkles, ArrowRight, Terminal, FolderOpen, Eye, Lock, Activity , Search, Globe, Link2, Camera} from "lucide-react";
 
 type Draft = { id: number; slug: string; title: string; department: string; channel: string; content: string; hook: string; status: string; voiceScore: number; budgetImpact: number; reviewedBy: string | null; createdAt: string };
 type Signal = { id: number; source: string; title: string; description: string; score: number; status: string; createdAt: string };
@@ -12,7 +19,17 @@ type Log = { id: number; type: string; message: string; createdAt: string };
 
 export default function Home() {
   const [tab, setTab] = useState("board");
+  const [postQuery, setPostQuery] = useState("");
+  const [postStatus, setPostStatus] = useState("All");
+  const [postPage, setPostPage] = useState(0);
+  const [campaignVisited, setCampaignVisited] = useState(false);
+  const [studioVisited, setStudioVisited] = useState(false);
+  useEffect(() => {
+    if(tab === "multi-agent") setCampaignVisited(true);
+    if(tab === "image-studio") setStudioVisited(true);
+  }, [tab]);
   const [drafts, setDrafts] = useState<Draft[]>([]);
+  const [dashboardDataReady, setDashboardDataReady] = useState({drafts:false, signals:false});
   const [signals, setSignals] = useState<Signal[]>([]);
   const [logs, setLogs] = useState<Log[]>([]);
   const [settings, setSettings] = useState<Record<string, string>>({});
@@ -26,13 +43,6 @@ const [editingDraft, setEditingDraft] = useState<Draft | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [sortOrder, setSortOrder] = useState<"newest" | "oldest">("newest");
   const [calendarWeek, setCalendarWeek] = useState(0);
-  const [schedulerSettings, setSchedulerSettings] = useState({
-    enabled: true,
-    frequency: "weekly",
-    dayOfWeek: "Monday",
-    time: "09:00",
-    postsPerRun: 5,
-  });
 const [editTitle, setEditTitle] = useState("");
 const [editHook, setEditHook] = useState("");
 const [editContent, setEditContent] = useState("");
@@ -52,20 +62,21 @@ const [savingEdit, setSavingEdit] = useState(false);
 
   const fetchAll = useCallback(async () => {
     const [d, s, l, st] = await Promise.all([
-      fetch("/api/drafts").then(r => r.json()).catch(() => []),
-      fetch("/api/signals").then(r => r.json()).catch(() => []),
+      fetch("/api/drafts").then(r => r.ok ? r.json() : null).catch(() => null),
+      fetch("/api/signals").then(r => r.ok ? r.json() : null).catch(() => null),
       fetch("/api/logs").then(r => r.json()).catch(() => []),
       fetch("/api/settings").then(r => r.json()).catch(() => ({})),
     ]);
+    setDashboardDataReady({drafts:Array.isArray(d), signals:Array.isArray(s)});
     setDrafts(Array.isArray(d) ? d : []);
     setSignals(Array.isArray(s) ? s : []);
     setLogs(Array.isArray(l) ? l : []);
     setSettings(st);
     fetch('/api/integrations').then(r=>r.json()).then(setIntegration).catch(()=>{});
-    fetch('/api/publish').then(r=>r.json()).then(setPublications).catch(()=>{});
+    fetch('/api/publish').then(r=>r.json()).then(rows => setPublications(Array.isArray(rows) ? rows : [])).catch(()=>{});
   }, []);
 
-  useEffect(() => { void fetchAll(); }, [fetchAll]);
+  useEffect(() => { void fetchAll(); const timer = setInterval(() => { void fetchAll(); }, 5000); return () => clearInterval(timer); }, [fetchAll]);
 
   const doPublish = async () => {
     if (!publishModal || publishConfirm !== 'PUBLISH') return;
@@ -84,16 +95,68 @@ const [savingEdit, setSavingEdit] = useState(false);
 
   const doDecision = async () => {
     if (!decisionModal) return;
-    if (confirmText !== "CONFIRM") { showToast("Type CONFIRM to proceed"); return; }
-    const res = await fetch(`/api/drafts/${decisionModal.draft.id}/decision`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ decision: decisionModal.decision, confirm: confirmText, reviewedBy: "Owner" }),
-    });
-    const data = await res.json();
-    if (!res.ok) { showToast(data.error || "Failed"); return; }
-    showToast(`${decisionModal.draft.slug} → ${decisionModal.decision} saved. ReviewedBy=Owner`);
-    setDecisionModal(null); setConfirmText("");
-    await fetchAll();
+
+    const autoPublish =
+      decisionModal.decision === "Approved" &&
+      confirmText === "APPROVE AND PUBLISH";
+
+    if (
+      confirmText !== "CONFIRM" &&
+      !autoPublish
+    ) {
+      showToast(
+        "Type CONFIRM or APPROVE AND PUBLISH"
+      );
+      return;
+    }
+
+    try {
+      const res = await fetch(
+        `/api/drafts/${decisionModal.draft.id}/decision`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            decision: decisionModal.decision,
+            confirm: confirmText,
+            reviewedBy: "Owner",
+            autoPublish,
+            destination: autoPublish
+              ? "instagram"
+              : undefined,
+          }),
+        }
+      );
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        showToast(data.error || "Decision failed");
+        return;
+      }
+
+      if (data.automaticPublishing) {
+        showToast(
+          "Approved! Instagram publication queued automatically."
+        );
+      } else {
+        showToast(
+          `${decisionModal.draft.slug} — ${decisionModal.decision} saved`
+        );
+      }
+
+      setDecisionModal(null);
+      setConfirmText("");
+
+      await fetchAll();
+
+    } catch {
+      showToast(
+        "Request failed. Check the draft status before retrying."
+      );
+    }
   };
 
   const saveDraftEdit = async () => {
@@ -172,66 +235,88 @@ const [savingEdit, setSavingEdit] = useState(false);
     );
 
   return (
-    <div className="min-h-screen bg-[#fafaf9] text-zinc-900 font-sans">
+    <div className="owner-dashboard-v13a1 min-h-screen bg-white text-zinc-900 font-sans">
+
+      <style>{`
+        .owner-dashboard-v13a1 { background: #ffffff; }
+        .owner-dashboard-v13a1 .owner-field { background: #fff1f7; border-color: #f1b7d3; }
+        .owner-dashboard-v13a1 .owner-action, .owner-dashboard-v13a1 .owner-control { background: #fff1f7; border-color: #edb4d0; transition: background-color .15s, border-color .15s, box-shadow .15s; }
+        .owner-dashboard-v13a1 .owner-action:hover, .owner-dashboard-v13a1 .owner-control:not(:disabled):hover { background: #fce0ed; border-color: #d66a9e; box-shadow: 0 2px 10px #c5367a14; }
+        .owner-dashboard-v13a1 [data-owner-navigation] button { background: #fff1f7; border-color: #edb4d0; color: #27272a; transition: background-color .15s, border-color .15s; }
+        .owner-dashboard-v13a1 [data-owner-navigation] button:hover { background: #fce0ed; border-color: #d66a9e; }
+        .owner-dashboard-v13a1 [data-owner-navigation] button[aria-current="page"] { background: #be185d; color: #fff; border-color: #be185d; }
+        .owner-dashboard-v13a1 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]):not([type="color"]):not([type="button"]):not([type="submit"]),
+        .owner-dashboard-v13a1 textarea, .owner-dashboard-v13a1 select { background-color: #fff1f7; border-color: #edb4d0; color: #27272a; }
+        .owner-dashboard-v13a1 input[type="checkbox"], .owner-dashboard-v13a1 input[type="radio"] { accent-color: #be185d; }
+        .owner-dashboard-v13a1 :is(button,input,select,textarea,summary,a):focus-visible { outline: 2px solid #be185d; outline-offset: 2px; }
+        .owner-dashboard-v13a1 [hidden] { display: none !important; }
+        @media (prefers-reduced-motion: reduce) { .owner-dashboard-v13a1 .owner-action, .owner-dashboard-v13a1 .owner-control, .owner-dashboard-v13a1 [data-owner-navigation] button { transition: none; } }
+      `}</style>
       {/* Header */}
       <header className="sticky top-0 z-40 bg-white/90 backdrop-blur border-b border-zinc-200">
         <div className="max-w-[1400px] mx-auto px-4 md:px-6 py-3 flex flex-wrap items-center gap-3 justify-between">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-zinc-900 text-white grid place-items-center font-black text-sm">AI</div>
             <div>
-              <h1 className="font-black leading-none tracking-tight text-[15px] md:text-lg">AI Native Social Media Agent Team</h1>
-              <p className="text-[11px] text-zinc-500">One orchestrator · Eight departments · Eight interrupts · One owner who approves</p>
+              <h1 className="font-black leading-none tracking-tight text-[15px] md:text-lg">Dailus Retail Marketing</h1>
+              <p className="text-[11px] text-zinc-500">Campaigns, approvals and automation controls</p>
             </div>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             <span className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200"><span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" /> AI DRAFT WORKFLOW</span>
             <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200"><Lock className="w-3 h-3" /> OWNER APPROVAL REQUIRED</span>
-            <span className="hidden md:inline-flex text-[11px] font-mono px-2.5 py-1 rounded-full bg-zinc-900 text-white">127.0.0.1:3001 · LOCAL ONLY</span>
+            <span className="hidden md:inline-flex text-[11px] font-mono px-2.5 py-1 rounded-full bg-zinc-900 text-white">localhost:3000 &middot; LOCAL ONLY</span>
+           
 
           </div>
         </div>
-<DashboardNavigation
-  activeTab={tab}
-  onTabChange={setTab}
-  pendingCount={pending}
-/>
+<nav data-owner-navigation="true" aria-label="Owner dashboard" className="max-w-[1400px] mx-auto px-4 md:px-6 py-2 space-y-2">
+  <div className="flex flex-wrap gap-2">
+    {[["board","Overview"],["multi-agent","Campaigns"],["image-studio","Image Studio"],["posts","Posts"],["queue","Approval Queue"],["calendar","Content Calendar"],["scheduler","Automation"],["files","Settings"]].map(([key,label]) => (
+      <button key={key} type="button" aria-current={tab===key ? "page" : undefined} onClick={()=>setTab(key)} className={"rounded-xl px-3 py-2 text-sm font-semibold border "+(tab===key ? "bg-zinc-900 text-white" : "bg-white text-zinc-800")}>
+        {label}{key==="queue" && dashboardDataReady.drafts ? " ("+pending+")" : ""}
+      </button>
+    ))}
+  </div>
+  <details className="text-sm"><summary className="cursor-pointer text-zinc-600 font-semibold">Advanced tools and diagnostics</summary>
+    <div className="flex flex-wrap gap-2 mt-2">
+      {[["logs","Activity logs"],["orchestrator","Manual orchestrator"],["interrupts","Signals & triggers"],["departments","Agent reference"],["monitoring","Legacy monitoring"],["integrations","Legacy integrations"],["security","Legacy security"],["architecture","Architecture reference"]].map(([key,label])=>(
+        <button key={key} type="button" aria-current={tab===key ? "page" : undefined} onClick={()=>setTab(key)} className={"border rounded-lg px-3 py-2 text-xs "+(tab===key?"bg-zinc-900 text-white":"bg-white")}>{label}</button>
+      ))}
+    </div>
+  </details>
+</nav>
       </header>
 
       {toast && <div className="fixed bottom-4 right-4 z-50 bg-zinc-900 text-white text-xs font-bold px-4 py-3 rounded-xl shadow-xl">{toast}</div>}
 
       <main className="max-w-[1400px] mx-auto px-4 md:px-6 py-6 space-y-6">
-        {/* Stats */}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-          {[
-            { label: "Total Drafts", value: drafts.length, sub: "post-001 → post-015", icon: FileText, color: "bg-zinc-900 text-white" },
-            { label: "Pending", value: pending, sub: "Awaiting Owner", icon: Clock, color: "bg-amber-400 text-zinc-900" },
-            { label: "Approved", value: approved, sub: "ReviewedBy=Owner", icon: Check, color: "bg-emerald-500 text-white" },
-            { label: "Rejected", value: rejected, sub: "Preserved, not overwritten", icon: X, color: "bg-rose-500 text-white" },
-            { label: "Signals Today", value: signals.length, sub: "8 interrupts tracked", icon: Zap, color: "bg-violet-500 text-white" },
-          ].map(c => (
-            <div key={c.label} className="bg-white border border-zinc-200 rounded-2xl p-4 flex items-start justify-between">
-              <div><p className="text-[11px] font-bold tracking-widest text-zinc-500 uppercase">{c.label}</p><p className="text-3xl font-black mt-1">{c.value}</p><p className="text-[11px] text-zinc-500">{c.sub}</p></div>
-              <div className={`w-9 h-9 rounded-xl grid place-items-center ${c.color}`}><c.icon className="w-4 h-4" /></div>
-            </div>
-          ))}
-        </div>
-
-        {/* Safety banner */}
-        <div className="bg-zinc-900 text-white rounded-2xl p-4 md:p-5 flex flex-col md:flex-row gap-4 md:items-center justify-between">
-          <div className="flex gap-3">
-            <Shield className="w-6 h-6 text-amber-400 shrink-0" />
-            <div>
-              <p className="font-black text-sm">Safety Rail — Nothing publishes on its own</p>
-              <p className="text-xs text-zinc-300 mt-0.5">Every event enters the orchestrator first. Voice + Budget gates run before scheduling. Promises, budget changes & edge cases → <span className="font-mono bg-white/10 px-1 rounded">queue/needs-your-ok.md</span>. Approval ≠ publishing authorization. Live publishing requires a second PUBLISH confirmation.</p>
-            </div>
-          </div>
-          <div className="flex gap-2 text-[11px] font-bold">
-            <span className="px-2.5 py-1 rounded-full bg-white/10">Voice: {settings.brand_voice?.slice(0,28) || "Warm, confident"}…</span>
-            <span className="px-2.5 py-1 rounded-full bg-white/10">Budget cap: ${settings.budget_cap || "500"}</span>
-          </div>
-        </div>
-
+        {["monitoring","integrations","security","architecture","departments","interrupts"].includes(tab) && <p role="note" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Legacy reference view. Some status labels, example records and test buttons are illustrative, not verified live telemetry. Do not use them to determine whether a service is operational.</p>}
         {tab === "board" && (
+          <section className="space-y-5">
+            <div><h2 className="text-2xl font-black">Overview</h2><p className="text-sm text-zinc-600">Manage your campaigns and review work requiring your approval.</p></div>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              {[["Total drafts",drafts.length],["Pending approval",pending],["Approved",approved],["Rejected",rejected]].map(([label,value])=>(<div key={String(label)} className="owner-field border bg-white rounded-2xl p-4"><p className="text-xs font-semibold text-zinc-500">{label}</p><p className="mt-2 text-3xl font-black">{dashboardDataReady.drafts ? value : "—"}</p></div>))}
+            </div>
+            {!dashboardDataReady.drafts && <p role="status" className="text-sm text-amber-800">Draft data is loading or unavailable. Counts are not verified yet.</p>}
+            <div className="grid md:grid-cols-2 gap-3">
+              <button onClick={()=>setTab("queue")} className="owner-action text-left bg-white border rounded-2xl p-5"><h3 className="font-black">Review campaigns</h3><p className="text-sm text-zinc-600 mt-1">{dashboardDataReady.drafts ? pending+" drafts awaiting owner review" : "Approval count unavailable"}</p></button>
+              <button onClick={()=>setTab("multi-agent")} className="owner-action text-left bg-white border rounded-2xl p-5"><h3 className="font-black">Create a campaign</h3><p className="text-sm text-zinc-600 mt-1">Choose a product and prepare Instagram content.</p></button>
+              <button onClick={()=>setTab("image-studio")} className="owner-action text-left bg-white border rounded-2xl p-5"><h3 className="font-black flex items-center gap-2"><Camera className="w-4 h-4"/>Generate an image</h3><p className="text-sm text-zinc-600 mt-1">Open Image Studio and existing image history.</p></button>
+              <button onClick={()=>setTab("posts")} className="owner-action text-left bg-white border rounded-2xl p-5"><h3 className="font-black flex items-center gap-2"><FileText className="w-4 h-4"/>View posts</h3><p className="text-sm text-zinc-600 mt-1">Browse saved Instagram content and open its media preview.</p></button>
+              <button onClick={()=>setTab("calendar")} className="owner-action text-left bg-white border rounded-2xl p-5"><h3 className="font-black">Content calendar</h3><p className="text-sm text-zinc-600 mt-1">Browse drafts by creation date.</p></button>
+              <button onClick={()=>setTab("scheduler")} className="owner-action text-left bg-white border rounded-2xl p-5"><h3 className="font-black">Automation</h3><p className="text-sm text-zinc-600 mt-1">Inspect saved scheduler settings. Runtime not verified.</p></button>
+            </div>
+            <div className="border rounded-2xl bg-white p-4 space-y-2">
+              <h3 className="font-black">System summary</h3>
+              <p className="text-sm">Imported signals: {dashboardDataReady.signals ? signals.length : "Unavailable"}</p>
+              <p className="text-sm">Publishing configuration: {typeof integration?.publishingEnabled === "boolean" ? (integration.publishingEnabled ? "Enabled; explicit owner authorization required" : "Disabled") : "Unavailable"}</p>
+              <p className="text-xs text-zinc-500">Ordinary approval does not authorize publishing. External analytics and scheduler runtime require separate verification.</p>
+              <button onClick={()=>setTab("logs")} className="underline text-sm font-semibold">View activity logs</button>
+            </div>
+          </section>
+        )}
+        {tab === "architecture" && (
           <section className="space-y-4">
             <div className="flex items-end justify-between flex-wrap gap-2">
               <div><h2 className="text-2xl font-black tracking-tight">THE BOARD — whole system on one screen</h2><p className="text-xs text-zinc-500">Signals → System of record → Owner input → Brain → Orchestrator → Knowledge → Departments → Engage → Data → loop closes</p></div>
@@ -277,7 +362,7 @@ const [savingEdit, setSavingEdit] = useState(false);
                 <span className="text-[10px] font-black tracking-widest bg-white text-violet-700 px-2 py-0.5 rounded-full">03 ORCHESTRATOR</span>
                 <h3 className="font-black mt-2 text-lg">Every event enters here first</h3>
                 <div className="flex flex-wrap gap-1.5 mt-2">{["Collects","Scores","Briefs","Drafts","Schedules","Approves"].map((s,i) => <span key={s} className="inline-flex items-center gap-1 text-[11px] font-bold bg-white/20 px-2 py-1 rounded-full">{i+1}. {s} {i<5 && <ArrowRight className="w-3 h-3" />}</span>)}</div>
-                <p className="text-xs text-violet-100 mt-3">"Routine content ships end to end. Only budget changes and edge cases reach the owner." — but safety rail says nothing without approved queue item. Pick one rule & enforce with hooks.</p>
+                <p className="text-xs text-violet-100 mt-3">Routine content is prepared automatically. All publishing requires explicit owner approval.</p>
                 <button onClick={() => setTab("orchestrator")} className="mt-3 text-xs font-black bg-white text-violet-700 px-3 py-2 rounded-full inline-flex items-center gap-1">Run orchestrator <Play className="w-3 h-3" /></button>
               </div>
 
@@ -336,7 +421,7 @@ const [savingEdit, setSavingEdit] = useState(false);
                   onChange={e => setSearchQuery(e.target.value)}
                   className="text-xs border rounded-full px-3 py-1.5 pl-8 w-48 bg-white focus:outline-none focus:ring-2 focus:ring-zinc-400"
                 />
-                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400 text-xs">🔍</span>
+                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400 text-xs">Ã°Å¸”Â</span>
               </div>
 
               <button
@@ -386,175 +471,25 @@ const [savingEdit, setSavingEdit] = useState(false);
                   </tbody>
                 </table>
               </div>
-              {filtered.length===0 && <p className="p-8 text-center text-sm text-zinc-500">No drafts in this filter. Seed data to restore 15 drafts.</p>}
+              {filtered.length===0 && <p className="p-8 text-center text-sm text-zinc-500">No drafts in this filter.</p>}
             </div>
-            <p className="text-[11px] text-zinc-500">Stage 1 test: <span className="font-mono bg-zinc-100 px-1 rounded">post-006.md</span> is Pending — click Reject, type CONFIRM, verify Decision=Rejected & ReviewedBy=Owner, previous decisions preserved, main queue unchanged. Already decided records return 409 and cannot be overwritten.</p>
+            <p hidden className="text-[11px] text-zinc-500">Stage 1 test: <span className="font-mono bg-zinc-100 px-1 rounded">post-006.md</span> is Pending — click Reject, type CONFIRM, verify Decision=Rejected & ReviewedBy=Owner, previous decisions preserved, main queue unchanged. Already decided records return 409 and cannot be overwritten.</p>
           </section>
         )}
 
         
         {tab === "scheduler" && (
           <section className="space-y-4">
-            <div>
-              <h2 className="text-2xl font-black">Scheduler & Automation</h2>
-              <p className="text-xs text-zinc-500">Manage automated draft generation timers, rules, and execution run history</p>
+            <h2 className="text-2xl font-black">Automation</h2>
+            <p className="text-sm text-zinc-600">Saved configuration only. Background execution and run history are not yet verified.</p>
+            <div className="bg-white border rounded-2xl p-5 space-y-3">
+              {[["Requested scheduler setting","scheduler_enabled"],["Frequency","scheduler_frequency"],["Day","scheduler_day"],["Time","scheduler_time"],["Drafts per run","scheduler_posts"]].map(([label,key])=>(<div key={key} className="flex justify-between gap-4 text-sm"><span>{label}</span><b>{settings?.[key] || "Not available"}</b></div>))}
+              <p className="text-sm text-amber-800">Configuration editing and activation are temporarily withheld until the backend scheduler audit is complete. No automated execution is enabled by this UI change.</p>
+              <button onClick={()=>setTab("logs")} className="underline text-sm font-semibold">View existing system logs</button>
             </div>
+          </section>
+        )}
 
-            <div className="grid lg:grid-cols-12 gap-5">
-              {/* Left Column: Settings */}
-              <div className="lg:col-span-7 bg-white border border-zinc-200 rounded-2xl p-5 space-y-5">
-              <div className="flex items-center justify-between pb-4 border-b">
-                <div>
-                  <h3 className="font-black text-sm">Automatic Draft Generation</h3>
-                  <p className="text-xs text-zinc-500">When enabled, AI agents prepare new drafts automatically without manual triggers</p>
-                </div>
-                <button
-                  onClick={() => setSchedulerSettings({ ...schedulerSettings, enabled: !schedulerSettings.enabled })}
-                  className={`px-4 py-2 rounded-full text-xs font-black transition ${
-                    schedulerSettings.enabled
-                      ? "bg-emerald-500 text-white"
-                      : "bg-zinc-200 text-zinc-600"
-                  }`}
-                >
-                  {schedulerSettings.enabled ? "ACTIVE · ENABLED" : "DISABLED"}
-                </button>
-              </div>
-
-              {schedulerSettings.enabled && (
-                <div className="grid md:grid-cols-2 gap-4">
-                  <label className="block text-xs font-bold">
-                    Frequency
-                    <select
-                      value={schedulerSettings.frequency}
-                      onChange={e => setSchedulerSettings({ ...schedulerSettings, frequency: e.target.value })}
-                      className="mt-1 w-full border rounded-xl px-3 py-2 text-sm bg-white font-normal"
-                    >
-                      <option value="daily">Daily</option>
-                      <option value="weekly">Weekly</option>
-                    </select>
-                  </label>
-
-                  {schedulerSettings.frequency === "weekly" && (
-                    <label className="block text-xs font-bold">
-                      Execution Day
-                      <select
-                        value={schedulerSettings.dayOfWeek}
-                        onChange={e => setSchedulerSettings({ ...schedulerSettings, dayOfWeek: e.target.value })}
-                        className="mt-1 w-full border rounded-xl px-3 py-2 text-sm bg-white font-normal"
-                      >
-                        {["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map(d => (
-                          <option key={d}>{d}</option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-
-                  <label className="block text-xs font-bold">
-                    Target Time (Local)
-                    <input
-                      type="time"
-                      value={schedulerSettings.time}
-                      onChange={e => setSchedulerSettings({ ...schedulerSettings, time: e.target.value })}
-                      className="mt-1 w-full border rounded-xl px-3 py-2 text-sm font-normal"
-                    />
-                  </label>
-
-                  <label className="block text-xs font-bold">
-                    Drafts Per Run
-                    <input
-                      type="number"
-                      min={1}
-                      max={10}
-                      value={schedulerSettings.postsPerRun}
-                      onChange={e => setSchedulerSettings({ ...schedulerSettings, postsPerRun: parseInt(e.target.value) || 1 })}
-                      className="mt-1 w-full border rounded-xl px-3 py-2 text-sm font-normal"
-                    />
-                  </label>
-                </div>
-              )}
-
-              <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 text-xs text-amber-800 space-y-1">
-                <p className="font-bold">🛡️ Safety Guardrail Active</p>
-                <p>Scheduled runs save generated content as <b>Pending</b> in the Approval Queue. Nothing is published without human sign-off.</p>
-              </div>
-
-              <div className="pt-2 flex justify-end">
-                <button
-                  onClick={async () => {
-                    try {
-                      await fetch("/api/settings", {
-                        method: "PUT",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({
-                          scheduler_enabled: schedulerSettings.enabled ? "true" : "false",
-                          scheduler_frequency: schedulerSettings.frequency,
-                          scheduler_day: schedulerSettings.dayOfWeek,
-                          scheduler_time: schedulerSettings.time,
-                          scheduler_posts: String(schedulerSettings.postsPerRun),
-                        }),
-                      });
-                      showToast("Scheduler settings saved to database!");
-                    } catch {
-                      showToast("Saved locally (API offline)");
-                    }
-                  }}
-                  className="bg-zinc-900 text-white text-xs font-black px-5 py-2.5 rounded-full hover:bg-zinc-800 transition"
-                >
-                  Save Scheduler Settings
-                </button>
-              </div>
-            </div>
-
-            {/* Right Column: Scheduler Run History Panel (Step 368) */}
-            <div className="lg:col-span-5 space-y-4">
-              <div className="bg-white border border-zinc-200 rounded-2xl p-5">
-                <div className="flex justify-between items-center pb-3 border-b">
-                  <div>
-                    <h3 className="font-black text-sm">Scheduler Run History</h3>
-                    <p className="text-[11px] text-zinc-500">Past execution logs and automated draft outputs</p>
-                  </div>
-                  <span className="text-[10px] font-mono bg-zinc-100 px-2 py-1 rounded-full font-bold">
-                    3 RUNS LOGGED
-                  </span>
-                </div>
-
-                <div className="mt-4 space-y-3">
-                  {[
-                    { id: "run-003", time: "Today, 09:00 AM", status: "SUCCESS", drafts: 3, depts: "Content Engine, Creative Studio", duration: "1.4s" },
-                    { id: "run-002", time: "11 Nov 2026, 09:00 AM", status: "SUCCESS", drafts: 2, depts: "Market Radar, Content Engine", duration: "1.8s" },
-                    { id: "run-001", time: "04 Nov 2026, 09:00 AM", status: "SUCCESS", drafts: 4, depts: "Creative Studio, Publishing", duration: "2.1s" },
-                  ].map(run => (
-                    <div key={run.id} className="border rounded-xl p-3 bg-zinc-50/50 hover:bg-zinc-50 transition space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <span className="font-mono text-xs font-bold text-zinc-800">{run.time}</span>
-                        <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
-                          ✓ {run.status}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between text-[11px] text-zinc-500">
-                        <span>Created <b>{run.drafts} drafts</b> (Pending)</span>
-                        <span className="font-mono">{run.duration}</span>
-                      </div>
-                      <p className="text-[10px] text-zinc-400 font-mono pt-1 border-t border-zinc-100">
-                        Agents: {run.depts}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="mt-4 pt-3 border-t text-[11px] text-zinc-500 flex justify-between items-center">
-                  <span>Backend cron runner status:</span>
-                  <span className="font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                    ● Ready for Dev 1 trigger
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
-
-        
         {tab === "monitoring" && (
           <section className="space-y-4">
             <div>
@@ -630,7 +565,7 @@ const [savingEdit, setSavingEdit] = useState(false);
                 <div className="flex justify-between items-center pb-2 border-b">
                   <h3 className="font-black text-sm">System Diagnostics & Activity Feed</h3>
                   <button onClick={() => fetchAll()} className="text-[11px] font-bold text-zinc-500 hover:underline">
-                    ↻ Refresh
+                    Ã¢â€ Â» Refresh
                   </button>
                 </div>
 
@@ -665,10 +600,9 @@ const [savingEdit, setSavingEdit] = useState(false);
             </div>
 
             <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {/* Step 373: Google Analytics 4 */}
               <div className="bg-white border border-zinc-200 rounded-2xl p-5 space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-2xl">📊</span>
+                  <BarChart3 className="w-7 h-7 text-zinc-700" />
                   <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
                     STEP 373
                   </span>
@@ -689,10 +623,9 @@ const [savingEdit, setSavingEdit] = useState(false);
                 </button>
               </div>
 
-              {/* Step 374: Google Search Console */}
               <div className="bg-white border border-zinc-200 rounded-2xl p-5 space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-2xl">🔍</span>
+                  <Search className="w-7 h-7 text-zinc-700" />
                   <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
                     STEP 374
                   </span>
@@ -713,10 +646,9 @@ const [savingEdit, setSavingEdit] = useState(false);
                 </button>
               </div>
 
-              {/* Step 375: WordPress */}
               <div className="bg-white border border-zinc-200 rounded-2xl p-5 space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-2xl">📝</span>
+                  <Globe className="w-7 h-7 text-zinc-700" />
                   <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
                     STEP 375
                   </span>
@@ -737,10 +669,9 @@ const [savingEdit, setSavingEdit] = useState(false);
                 </button>
               </div>
 
-              {/* Step 376: Instagram / Meta */}
               <div className="bg-white border border-zinc-200 rounded-2xl p-5 space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-2xl">📸</span>
+                  <Camera className="w-7 h-7 text-zinc-700" />
                   <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
                     STEP 376
                   </span>
@@ -761,10 +692,9 @@ const [savingEdit, setSavingEdit] = useState(false);
                 </button>
               </div>
 
-              {/* Step 377: Custom Outbound Webhooks & Social */}
               <div className="bg-white border border-zinc-200 rounded-2xl p-5 space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-2xl">🔗</span>
+                  <Link2 className="w-7 h-7 text-zinc-700" />
                   <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
                     STEP 377
                   </span>
@@ -809,7 +739,7 @@ const [savingEdit, setSavingEdit] = useState(false);
                 <p className="text-[10px] font-black uppercase text-zinc-400">Owner Authorization</p>
                 <p className="text-lg font-black mt-1 text-zinc-900">Strict Human-in-Loop</p>
                 <span className="text-[10px] font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full mt-1 inline-block">
-                  🔒 Typed CONFIRM Active
+                  &#128274; Typed CONFIRM Active
                 </span>
               </div>
 
@@ -817,7 +747,7 @@ const [savingEdit, setSavingEdit] = useState(false);
                 <p className="text-[10px] font-black uppercase text-zinc-400">Publishing Rail</p>
                 <p className="text-lg font-black mt-1 text-zinc-900">DISABLED_IN_DEV</p>
                 <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full mt-1 inline-block">
-                  🛡️ Auto-Publish Blocked
+                  &#128737; Auto-Publish Blocked
                 </span>
               </div>
 
@@ -837,7 +767,7 @@ const [savingEdit, setSavingEdit] = useState(false);
                 
                 <div className="space-y-3">
                   <div className="flex items-start gap-3 border rounded-xl p-3 bg-zinc-50">
-                    <span className="text-xl">1️⃣</span>
+                    <span className="text-xl font-bold">01</span>
                     <div>
                       <p className="font-bold text-xs">Strict Decision Confirmation</p>
                       <p className="text-[11px] text-zinc-500 mt-0.5">
@@ -847,7 +777,7 @@ const [savingEdit, setSavingEdit] = useState(false);
                   </div>
 
                   <div className="flex items-start gap-3 border rounded-xl p-3 bg-zinc-50">
-                    <span className="text-xl">2️⃣</span>
+                    <span className="text-xl font-bold">02</span>
                     <div>
                       <p className="font-bold text-xs">Separate External Publishing Gate</p>
                       <p className="text-[11px] text-zinc-500 mt-0.5">
@@ -857,7 +787,7 @@ const [savingEdit, setSavingEdit] = useState(false);
                   </div>
 
                   <div className="flex items-start gap-3 border rounded-xl p-3 bg-zinc-50">
-                    <span className="text-xl">3️⃣</span>
+                    <span className="text-xl font-bold">03</span>
                     <div>
                       <p className="font-bold text-xs">Single-Attempt Publish Enforcement</p>
                       <p className="text-[11px] text-zinc-500 mt-0.5">
@@ -867,7 +797,7 @@ const [savingEdit, setSavingEdit] = useState(false);
                   </div>
 
                   <div className="flex items-start gap-3 border rounded-xl p-3 bg-zinc-50">
-                    <span className="text-xl">4️⃣</span>
+                    <span className="text-xl font-bold">04</span>
                     <div>
                       <p className="font-bold text-xs">Draft State Protection</p>
                       <p className="text-[11px] text-zinc-500 mt-0.5">
@@ -909,7 +839,7 @@ const [savingEdit, setSavingEdit] = useState(false);
                     className="w-full text-xs font-bold py-2.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100 transition text-left px-3 flex justify-between items-center"
                   >
                     <span>Lock Dashboard Session</span>
-                    <span className="font-mono text-[10px] text-rose-600">🔒</span>
+                    <span className="font-mono text-[10px] text-rose-600">Ã°Å¸”’</span>
                   </button>
                 </div>
               </div>
@@ -981,9 +911,59 @@ const [savingEdit, setSavingEdit] = useState(false);
             </div>
           </section>
         )}
-            {tab === "multi-agent" && <MultiAgentPanel />}
+            {(tab === "multi-agent" || campaignVisited) && <div hidden={tab !== "multi-agent"}><MultiAgentPanel /></div>}
+        {tab === "multi-agent" && (<details className="rounded-xl border bg-white p-4"><summary className="cursor-pointer text-sm font-bold">Advanced creative tools</summary><div className="mt-4 space-y-4">
+<PinterestResearchPanel />
+</div></details>
+)}
 
         
+
+        {(tab === "image-studio" || studioVisited) && (
+          <div hidden={tab !== "image-studio"}>
+            <section className="space-y-4">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div><h2 className="text-2xl font-black">Image Studio</h2><p className="text-sm text-zinc-600">Generate and browse creative media with your existing image tools.</p></div>
+                <button type="button" onClick={()=>setTab("posts")} className="owner-control border rounded-xl px-3 py-2 text-sm font-semibold">View saved posts</button>
+              </div>
+              <ImageStudio />
+            </section>
+          </div>
+        )}
+        {tab === "posts" && (
+          <section className="space-y-4">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div><h2 className="text-2xl font-black">Posts</h2><p className="text-sm text-zinc-600">Saved Instagram content. Open a card to see its attached image or video, caption and review controls.</p></div>
+              <button type="button" onClick={()=>setTab("multi-agent")} className="owner-control border rounded-xl px-3 py-2 text-sm font-semibold">Create campaign</button>
+            </div>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <label className="text-xs font-semibold">Search posts<input type="search" value={postQuery} onChange={e=>{setPostQuery(e.target.value);setPostPage(0);}} placeholder="Search title, hook or caption" className="mt-1 w-full border rounded-xl px-3 py-2 text-sm"/></label>
+              <label className="text-xs font-semibold">Approval status<select value={postStatus} onChange={e=>{setPostStatus(e.target.value);setPostPage(0);}} className="mt-1 w-full border rounded-xl px-3 py-2 text-sm">{["All","Pending","Approved","Rejected"].map(value=><option key={value}>{value}</option>)}</select></label>
+            </div>
+            {!dashboardDataReady.drafts ? <p role="status" className="text-sm text-zinc-600">Post data is loading or unavailable.</p> : (()=>{
+              const query=postQuery.trim().toLowerCase();
+              const matches=drafts.filter(d=>d.department==="Content Engine" && d.channel.trim().toLowerCase()==="instagram")
+                .filter(d=>postStatus==="All" || d.status===postStatus)
+                .filter(d=>[d.title,d.hook,d.content].some(value=>String(value??"").toLowerCase().includes(query)))
+                .sort((a,b)=>new Date(b.createdAt).getTime()-new Date(a.createdAt).getTime());
+              const pageSize=12;
+              const pages=Math.max(1,Math.ceil(matches.length/pageSize));
+              const page=Math.min(postPage,pages-1);
+              return <>
+                <p className="text-xs text-zinc-600" role="status">{matches.length} matching saved drafts. Media availability is checked in Preview, not inferred from draft status.</p>
+                {matches.length===0 ? <p className="border rounded-2xl p-5 text-sm text-zinc-600">No saved Instagram content matches these filters.</p> : <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {matches.slice(page*pageSize,(page+1)*pageSize).map(d=><article key={d.id} className="border rounded-2xl bg-white p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-zinc-500">{new Date(d.createdAt).toLocaleDateString()}</span><span className={"rounded-full px-2 py-1 text-xs font-bold "+(d.status==="Approved"?"bg-emerald-100 text-emerald-800":d.status==="Rejected"?"bg-rose-100 text-rose-800":"bg-amber-100 text-amber-800")}>{d.status}</span></div>
+                    <h3 className="font-bold text-sm">{d.title}</h3><p className="text-sm text-zinc-600 line-clamp-3 whitespace-pre-wrap">{d.content}</p>
+                    <button type="button" onClick={()=>setPreview(d)} className="owner-control w-full rounded-xl border px-3 py-2 text-sm font-semibold flex items-center justify-center gap-2"><Eye className="w-4 h-4"/>View image & caption</button>
+                  </article>)}
+                </div>}
+                {pages>1 && <div className="flex items-center justify-between gap-2"><button type="button" disabled={page===0} onClick={()=>setPostPage(page-1)} className="owner-control border rounded-xl px-3 py-2 text-sm disabled:opacity-40">Previous</button><span className="text-xs">Page {page+1} of {pages}</span><button type="button" disabled={page>=pages-1} onClick={()=>setPostPage(page+1)} className="owner-control border rounded-xl px-3 py-2 text-sm disabled:opacity-40">Next</button></div>}
+              </>;
+            })()}
+          </section>
+        )}
+
         {tab === "calendar" && (
           <section className="space-y-4">
             <div className="flex justify-between items-center flex-wrap gap-3">
@@ -1087,7 +1067,8 @@ const [savingEdit, setSavingEdit] = useState(false);
 
         {tab === "files" && (
           <section className="space-y-4">
-            <div><h2 className="text-2xl font-black">Claude Code Project — 55 files, 8 shown</h2><p className="text-xs text-zinc-500">Run it yourself: fill templates, connect tools as MCP servers, give each agent a tools: list (only Publishing & Social can post), enforce one approval rule with permission rules or PreToolUse hook.</p></div>
+            <div><h2 className="text-2xl font-black">Settings</h2><p className="text-xs text-zinc-500">Owner preferences and advanced project reference.</p></div>
+<details className="rounded-xl border bg-white p-4"><summary className="cursor-pointer text-sm font-bold">Advanced project reference</summary><div className="mt-4 space-y-4">
             <div className="grid lg:grid-cols-5 gap-4">
               <div className="lg:col-span-2 bg-zinc-900 text-zinc-100 rounded-2xl p-4">
                 <div className="flex justify-between items-center"><p className="font-mono text-xs font-bold flex items-center gap-2"><FolderOpen className="w-4 h-4" /> Project tree</p><button onClick={() => copy(TREE,"tree")} className="text-[11px] font-bold bg-white/10 px-2 py-1 rounded-full inline-flex gap-1">{copied==="tree" ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />} Copy</button></div>
@@ -1100,9 +1081,11 @@ const [savingEdit, setSavingEdit] = useState(false);
                 <div className="p-3 border-t bg-amber-50 text-[11px]"><b>Checked note:</b> README says /agents lists agents — now prints reminder, type @ or ask Claude. board/index.html isn't in project. Approval rules contradict: CLAUDE.md lines 8/25/33 vs safety rail — pick one & enforce.</div>
               </div>
             </div>
+
+</div></details>
             {/* Owner settings editor */}
             <div className="bg-white border border-zinc-200 rounded-2xl p-4">
-              <h3 className="font-black">Owner levers — human-led, not counted as agents</h3>
+              <h3 className="font-black">Owner levers &mdash; human-led, not counted as agents</h3>
               <div className="grid md:grid-cols-2 gap-3 mt-3">
                 {(["brand_voice","budget_cap","approval_bar","positioning"] as const).map(k => (
                   <label key={k} className="block text-xs font-bold capitalize">{k.replace("_"," ")}<input value={settings[k]||""} onChange={e => setSettings({...settings,[k]:e.target.value})} className="mt-1 w-full border rounded-xl px-3 py-2 text-sm font-normal" /></label>
@@ -1131,8 +1114,8 @@ const [savingEdit, setSavingEdit] = useState(false);
       </main>
 
       <footer className="border-t bg-white mt-8 py-6 text-center text-[11px] text-zinc-500">
-        <p>AI Native Social Media Agent Team · One orchestrator, eight departments, eight interrupts, one owner who approves · Local only — never expose publicly · © 2026</p>
-        <p className="font-mono mt-1">cd ai-social-media-team · claude --permission-mode manual · /mcp · @agent-orchestrator</p>
+        <p>AI Native Social Media Agent Team &middot; One orchestrator, eight departments, eight interrupts, one owner who approves &middot; Local only &mdash; never expose publicly &middot; &copy; 2026</p>
+        <p className="font-mono mt-1">cd ai-social-media-team &middot; claude --permission-mode manual &middot; /mcp &middot; @agent-orchestrator</p>
       </footer>
 
       {/* Decision modal */}
@@ -1153,10 +1136,14 @@ const [savingEdit, setSavingEdit] = useState(false);
           <div className="bg-white rounded-2xl max-w-md w-full p-5" onClick={e => e.stopPropagation()}>
             <h3 className="font-black text-lg">{decisionModal.decision} — {decisionModal.draft.slug}</h3>
             <p className="text-xs text-zinc-500 mt-1">{decisionModal.draft.title}</p>
-            <div className="bg-zinc-50 border rounded-xl p-3 mt-3 text-xs"><p className="font-bold">Confirmation required</p><p className="text-zinc-500">Type <span className="font-mono font-black bg-white px-1 border rounded">CONFIRM</span> to save Decision={decisionModal.decision}, ReviewedBy=Owner. This cannot be undone — decided records are preserved.</p></div>
-            <input autoFocus value={confirmText} onChange={e => setConfirmText(e.target.value)} placeholder="Type CONFIRM" className="mt-3 w-full border-2 rounded-xl px-3 py-3 font-mono text-sm" onKeyDown={e => e.key==="Enter" && doDecision()} />
+            <div className="bg-zinc-50 border rounded-xl p-3 mt-3 text-xs"><p className="font-bold">Confirmation required</p><p className="text-zinc-500">Type CONFIRM to save the decision only. For an organic Instagram image post, type APPROVE AND PUBLISH to authorize automatic publication when enabled. Decisions cannot be undone.</p></div>
+            <input autoFocus value={confirmText} onChange={e => setConfirmText(e.target.value)} placeholder={decisionModal.decision === "Approved"
+  ? "CONFIRM or APPROVE AND PUBLISH"
+  : "Type CONFIRM"} className="mt-3 w-full border-2 rounded-xl px-3 py-3 font-mono text-sm" onKeyDown={e => e.key==="Enter" && doDecision()} />
              
-<div className="flex gap-2 mt-4"><button onClick={() => setDecisionModal(null)} className="flex-1 border font-bold py-2.5 rounded-xl text-sm">Cancel</button><button onClick={doDecision} className={`flex-1 font-black py-2.5 rounded-xl text-sm text-white ${decisionModal.decision==="Approved" ? "bg-emerald-600" : "bg-rose-600"}`}>{decisionModal.decision} (CONFIRM)</button></div>
+<div className="flex gap-2 mt-4"><button onClick={() => setDecisionModal(null)} className="flex-1 border font-bold py-2.5 rounded-xl text-sm">Cancel</button><button onClick={doDecision} className={`flex-1 font-black py-2.5 rounded-xl text-sm text-white ${decisionModal.decision==="Approved" ? "bg-emerald-600" : "bg-rose-600"}`}>{decisionModal.decision === "Approved" && confirmText === "APPROVE AND PUBLISH"
+  ? "Approve & Publish to Instagram"
+  : `${decisionModal.decision} (CONFIRM)`}</button></div>
           </div>
         </div>
       )}
@@ -1185,7 +1172,7 @@ const [savingEdit, setSavingEdit] = useState(false);
         key={index}
         className={line.trim() === "" ? "h-3" : "whitespace-pre-wrap"}
       >
-        {line}
+        <CaptionPreview content={line} />
       </div>
     ))}
 </div>
@@ -1207,6 +1194,14 @@ const [savingEdit, setSavingEdit] = useState(false);
   Edit Draft
 </button>
 
+<DraftMediaPreview
+  key={preview.id}
+  draftId={preview.id}
+  status={preview.status}
+  title={preview.title}
+  hook={preview.hook ?? ""}
+  content={preview.content}
+/>
 {/* EXISTING APPROVE / REJECT BUTTONS — KEEP THESE */}
             <div className="flex gap-2 mt-4">
               <button disabled={preview.status!=="Pending"} onClick={() => { setDecisionModal({draft: preview, decision:"Approved"}); setPreview(null); }} className="flex-1 bg-emerald-600 text-white font-black py-2 rounded-xl text-sm disabled:opacity-40">Approve</button>
@@ -1295,3 +1290,7 @@ const [savingEdit, setSavingEdit] = useState(false);
     </div>
   );
 }
+
+
+
+

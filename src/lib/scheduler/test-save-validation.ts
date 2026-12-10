@@ -5,12 +5,17 @@ async function main() {
   console.log("TEST 1: Reject invalid run ID");
 
   try {
-    await saveScheduledRunDrafts(0, []);
+    await saveScheduledRunDrafts(
+      0,
+      "00000000-0000-4000-8000-000000000001",
+      []
+    );
+
     throw new Error("Invalid run ID was accepted");
   } catch (error) {
     if (
       !(error instanceof Error) ||
-      error.message !== "Invalid run ID"
+      error.message !== "Invalid run ownership parameters"
     ) {
       throw error;
     }
@@ -21,12 +26,17 @@ async function main() {
   console.log("TEST 2: Reject incomplete agent results");
 
   try {
-    await saveScheduledRunDrafts(999999, []);
+    await saveScheduledRunDrafts(
+      999999,
+      "00000000-0000-4000-8000-000000000001",
+      []
+    );
+
     throw new Error("Incomplete results were accepted");
   } catch (error) {
     if (
       !(error instanceof Error) ||
-      error.message !== "Invalid or incomplete agent results"
+      error.message !== "Expected exactly eight agent results"
     ) {
       throw error;
     }
