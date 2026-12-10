@@ -1,0 +1,187 @@
+{
+    "version": "2.1",
+    "name": "Dailus Retail Photographic Intelligence",
+    "objective": "Purchase-oriented product advertising: use graphic, editorial or photographic design as appropriate while preserving authentic product imagery.",
+    "productAuthenticity": {
+        "preserveOriginalProduct": true,
+        "preservePackaging": true,
+        "preserveLabels": true,
+        "preserveColors": true,
+        "preserveProportions": true,
+        "allowInventedProductAngles": false
+    },
+    "photographicRealism": {
+        "naturalLighting": true,
+        "matchOriginalProductLighting": true,
+        "realisticContactShadows": true,
+        "realisticDirectionalShadows": true,
+        "naturalReflections": true,
+        "physicallyBelievablePerspective": true,
+        "authenticMaterialTextures": true,
+        "naturalOpticalDepth": true,
+        "realisticEnvironmentalScale": true
+    },
+    "creativeDirection": {
+        "fixedTemplates": false,
+        "dynamicComposition": true,
+        "automaticProductPositioning": true,
+        "automaticProductScaling": true,
+        "productSpecificEnvironments": true,
+        "meaningfulCreativeVariation": true,
+        "allowStudioPhotography": true,
+        "allowLifestylePhotography": true,
+        "allowEditorialPhotography": true
+    },
+    "referenceIntelligence": {
+        "enabled": true,
+        "authorizedReferencesOnly": true,
+        "automaticReferenceSelection": true,
+        "learnLighting": true,
+        "learnComposition": true,
+        "learnTextures": true,
+        "learnColorHarmony": true,
+        "learnTypography": true,
+        "copyExactReferenceLayout": false
+    },
+    "graphicDesign": {
+        "automaticTypographyDecision": true,
+        "automaticFontSelection": true,
+        "adaptiveBrandPlacement": true,
+        "protectProductLabel": true,
+        "mobileReadability": true,
+        "unsupportedMarketingClaims": false
+    },
+    "avoid": [
+        "Robotic appearance",
+        "Artificial CGI appearance",
+        "Accidental floating or unsupported products; intentional suspension requires a supported renderer",
+        "Pasted-on product appearance",
+        "Visible cutout halos",
+        "Incorrect contact shadows",
+        "Inconsistent lighting direction",
+        "Unrealistic reflections",
+        "Plastic-looking materials",
+        "Excessively smooth textures",
+        "Excessive artificial glow",
+        "Unnecessary display pedestals",
+        "Repetitive centered compositions",
+        "Unrealistic product scale",
+        "Excessive decorative objects",
+        "Distorted product packaging"
+    ],
+    "qualityTargets": {
+        "productAuthenticity": 100,
+        "photographicRealism": 95,
+        "lightingConsistency": 90,
+        "naturalShadows": 90,
+        "physicalPositioning": 95,
+        "composition": 90,
+        "graphicDesign": 90,
+        "mobileReadability": 95
+    },
+    "providerPolicy": {
+        "preferredProvider": "canva",
+        "fallbackProvider": "nvidia",
+        "automaticProviderSelection": true,
+        "allowUnauthorizedSpending": false,
+        "allowSafetyFilterBypass": false
+    },
+    "safety": {
+        "ownerApprovalRequired": true,
+        "automaticPublishing": false
+    },
+    "adaptiveVisualIntelligence": {
+        "enabled": true,
+        "productColorIntelligence": {
+            "extractColorsFromOriginalPhoto": true,
+            "excludeTransparentBackground": true,
+            "excludeOriginalPhotoBackdrop": true,
+            "identifyPrimaryPackagingColors": true,
+            "identifySecondaryPackagingColors": true,
+            "identifyLabelColors": true,
+            "preserveOriginalProductColors": true,
+            "generateComplementaryPalette": true,
+            "allowAnalogousPalette": true,
+            "allowNeutralPalette": true,
+            "allowContrastingPalette": true,
+            "hardcodedCategoryPalettes": false,
+            "avoidExcessiveSaturation": true,
+            "avoidUnintentionalColorCast": true
+        },
+        "materialIntelligence": {
+            "analyzeProductMaterials": true,
+            "analyzeSurfaceFinish": true,
+            "analyzeTransparency": true,
+            "analyzeReflectivity": true,
+            "chooseCompatibleEnvironmentMaterials": true,
+            "preserveOriginalMaterialAppearance": true
+        },
+        "lightingIntelligence": {
+            "analyzeOriginalLightDirection": true,
+            "analyzeLightSoftness": true,
+            "analyzeColorTemperature": true,
+            "analyzeHighlights": true,
+            "analyzeExistingReflections": true,
+            "matchBackgroundLighting": true,
+            "preserveOriginalProductPixels": true,
+            "allowNaturalEnvironmentalShadows": true,
+            "rejectIncompatibleLighting": true
+        },
+        "compositionIntelligence": {
+            "analyzeProductGeometry": true,
+            "analyzeAvailableCameraAngles": true,
+            "chooseNaturalSupportSurface": true,
+            "adaptiveProductScale": true,
+            "adaptiveProductPosition": true,
+            "adaptiveNegativeSpace": true,
+            "allowNaturalAsymmetry": true,
+            "avoidRepeatedLayouts": true,
+            "avoidFloatingProducts": true,
+            "avoidPhysicalDistortion": true
+        },
+        "environmentIntelligence": {
+            "adaptToProductCategory": true,
+            "adaptToProductPersonality": true,
+            "adaptToProductColors": true,
+            "adaptToProductMaterials": true,
+            "adaptToProductLighting": true,
+            "chooseRelevantProps": true,
+            "chooseAuthenticTextures": true,
+            "allowLifestyleEnvironments": true,
+            "allowPremiumStudioEnvironments": true,
+            "allowEditorialEnvironments": true,
+            "fixedBackgroundTemplates": false
+        },
+        "designIntelligence": {
+            "adaptiveTypography": true,
+            "adaptiveFontColors": true,
+            "adaptiveGraphicElements": true,
+            "adaptiveBrandPlacement": true,
+            "preserveProductLabelVisibility": true,
+            "mobileReadability": true,
+            "avoidUnverifiedClaims": true,
+            "fixedDesignTemplates": false
+        },
+        "referenceIntelligence": {
+            "matchProductVisualCharacteristics": true,
+            "matchPhotographicStyle": true,
+            "learnColorHarmony": true,
+            "learnMaterialCombinations": true,
+            "learnLightingTechniques": true,
+            "learnCompositionTechniques": true,
+            "learnGraphicDesignPrinciples": true,
+            "authorizedReferencesOnly": true,
+            "copyExactReference": false
+        },
+        "qualityRequirements": {
+            "colorHarmony": 90,
+            "photographicRealism": 95,
+            "materialCompatibility": 90,
+            "lightingCompatibility": 90,
+            "naturalProductIntegration": 95,
+            "productAuthenticityRequired": true,
+            "rejectArtificialAppearance": true,
+            "rejectVisibleCutoutHalos": true
+        }
+    }
+}

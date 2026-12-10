@@ -1,9 +1,11 @@
-
-import { NextRequest, NextResponse } from "next/server";
+﻿import { NextRequest, NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { executeScheduledRun } from "@/lib/scheduler/execute-run";
 
 export const runtime = "nodejs";
+
+const activeRuns = new Map<string, number>();
+let isSchedulerBusy = false;
 
 function validToken(provided: string): boolean {
   const expected = process.env.SCHEDULER_MANUAL_TOKEN;
@@ -24,10 +26,16 @@ function validToken(provided: string): boolean {
 }
 
 export async function POST(req: NextRequest) {
+ 
+  const host = req.headers.get("host") || "";
+
+  const allowedHost =
+    /^(127\.0\.0\.1|localhost):(?:3000|3001|3002|3003)$/.test(host);
+
   if (
     process.env.NODE_ENV !== "development" ||
-    req.headers.get("host") !== "127.0.0.1:3002" ||
-    process.env.PUBLISHING_ENABLED !== "false"
+    process.env.PUBLISHING_ENABLED !== "false" ||
+    !allowedHost
   ) {
     return NextResponse.json(
       { error: "Local development only; publishing must be disabled" },
@@ -35,9 +43,10 @@ export async function POST(req: NextRequest) {
     );
   }
 
+
   const origin = req.headers.get("origin");
 
-  if (origin && origin !== "http://127.0.0.1:3002") {
+  if (origin !== `http://${host}`) {
     return NextResponse.json(
       { error: "Invalid request origin" },
       { status: 403 }
@@ -53,7 +62,6 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // Check this before reading the scenario or contacting AI.
   if (process.env.SCHEDULER_EXECUTION_ENABLED !== "true") {
     return NextResponse.json(
       { error: "Scheduler execution is disabled" },
@@ -101,22 +109,56 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const runKey = payload.runKey;
+
+  const now = Date.now();
+  for (const [key, timestamp] of activeRuns.entries()) {
+    if (now - timestamp > 120000) {
+      activeRuns.delete(key);
+    }
+  }
+
+  if (isSchedulerBusy || activeRuns.has(runKey)) {
+    return NextResponse.json(
+      { error: "Duplicate execution detected: Scheduler is already running.", runKey },
+      { status: 409 }
+    );
+  }
+
+  isSchedulerBusy = true;
+  activeRuns.set(runKey, now);
+
   try {
+    
     const result = await executeScheduledRun(
-      payload.runKey,
+      runKey,
       "manual-content-workflow",
       new Date(),
       payload.scenario
     );
 
+
+    isSchedulerBusy = false;
+    activeRuns.delete(runKey);
+
     return NextResponse.json({
-      ...result,
+      ...(result as object),
       automaticPublishing: false,
       requiresOwnerApproval: true,
     });
-  } catch {
+
+  } catch (error: any) {
+    isSchedulerBusy = false;
+    activeRuns.delete(runKey);
+
+    console.error(`[SCHEDULER FAILURE RECOVERY] RunKey '${runKey}' failed:`, error?.message || error);
+
     return NextResponse.json(
-      { error: "Scheduler execution failed" },
+      {
+        error: "Scheduler execution failed",
+        details: error?.message || "Internal error occurred",
+        runKey,
+      },
       { status: 500 }
     );
   }

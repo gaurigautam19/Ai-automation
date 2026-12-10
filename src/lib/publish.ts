@@ -1,3 +1,16 @@
+import { prepareInstagramDraftMedia } from "./instagram-draft-media";
+import { prepareInstagramReelMedia } from "./instagram-reel-media";
+import { publishInstagramReel } from "./meta-publish";
+import { db } from "@/db";
+import { draftVideos, draftImages } from "@/db/schema";
+import { eq } from "drizzle-orm";
+
+// INSTAGRAM_DRAFT_MEDIA_V1
+
+import {
+  publishFacebookPost,
+  publishInstagramImage,
+} from "./meta-publish";
 import type { drafts } from '@/db/schema';
 type Draft=typeof drafts.$inferSelect;
 function required(name:string) {const v=process.env[name]; if(!v) throw new Error(`${name} is not configured`); return v;}
@@ -8,9 +21,70 @@ async function request(url:string,init:RequestInit) {
     return {body,headers:res.headers};
   } finally {clearTimeout(timeout);}
 }
-export const destinations=['wordpress','linkedin','webhook'] as const;
+export const destinations = [
+  "wordpress",
+  "linkedin",
+  "webhook",
+  "facebook",
+  "instagram",
+] as const;
 export type Destination=typeof destinations[number];
-export async function publishApproved(draft:Draft,destination:Destination) {
+export async function publishApproved(draft: Draft, destination: Destination) {
+
+  if (destination === "facebook") {
+    return publishFacebookPost(draft.content);
+  }
+
+if (destination === "instagram") {
+
+    const [video] = await db
+        .select()
+        .from(draftVideos)
+        .where(eq(draftVideos.draftId, draft.id))
+        .limit(1);
+
+    const [image] = await db
+        .select()
+        .from(draftImages)
+        .where(eq(draftImages.draftId, draft.id))
+        .limit(1);
+
+    if (video && image) {
+        throw new Error("Ambiguous Instagram media attachments.");
+    }
+
+    if (video) {
+
+        console.log("[PUBLISH] Instagram Reel detected");
+
+        const media = await prepareInstagramReelMedia(
+            draft.id
+        );
+
+        return publishInstagramReel(
+            media.videoUrl,
+            media.caption
+        );
+    }
+
+    if (image) {
+
+        console.log("[PUBLISH] Instagram image detected");
+
+        const media = await prepareInstagramDraftMedia(
+            draft.id
+        );
+
+        return publishInstagramImage(
+            media.imageUrl,
+            media.caption
+        );
+    }
+
+    throw new Error("No approved Instagram media attached.");
+}
+
+  
   if(destination==='wordpress') {
     const site=required('WORDPRESS_SITE_URL');
     const url=new URL(site); if(url.protocol!=='https:' && url.hostname!=='127.0.0.1' && url.hostname!=='localhost') throw new Error('WordPress requires HTTPS');
